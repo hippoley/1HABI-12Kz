@@ -1,0 +1,6 @@
+.playwright-cli/
+output/
+asset-index.json
+*.log
+__pycache__/
+*.py[cod]
