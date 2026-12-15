@@ -20,6 +20,19 @@ python build_asset_index.py --assets-root assets --output asset-index.json
 - `ASSET_ATLAS_COPY_ROOT`：复制到剪贴板时使用的远端路径前缀，默认 `/opt/ai/simready`
 - `ASSET_ATLAS_ASSET_BASE_URL`：浏览器加载资产文件时使用的 URL 前缀，默认使用相对路径
 
+## 物理上下文
+
+索引会尽量为每个文件补一层 `physical_profile`，包含：
+
+- 源文件证据：哈希、尺寸、关键元数据、摘要
+- 数学模型：宽高比、帧预算、几何统计、字符/行计数等
+
+可用能力会自动启用：
+
+- 图片：Pillow
+- 视频：ffprobe
+- 3D 模型：Blender
+
 ## 本地预览
 
 ```powershell

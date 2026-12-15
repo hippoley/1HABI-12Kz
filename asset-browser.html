@@ -257,6 +257,25 @@
         .detail-grid dt { color: var(--muted); }
         .detail-grid dd { margin: 0; overflow-wrap: anywhere; }
         .dialog-preview { max-height: 280px; width: 100%; object-fit: contain; border: 1px solid var(--line); background: #111719; }
+        .physical-profile { display: grid; gap: 10px; margin: 18px 0 8px; }
+        .physical-card {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 12px 13px;
+            background: #12181a;
+        }
+        .physical-card h3 { margin: 0 0 6px; font-size: 14px; color: var(--cyan); }
+        .physical-summary { color: var(--text); font-size: 13px; line-height: 1.55; }
+        .physical-list {
+            margin: 8px 0 0;
+            padding: 0;
+            list-style: none;
+            display: grid;
+            gap: 4px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+        .physical-meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
 
         @media (max-width: 820px) {
             .shell { padding: 20px 14px 40px; }
@@ -327,6 +346,7 @@
             </div>
             <img class="dialog-preview" id="dialogPreview" alt="" hidden>
             <dl class="detail-grid" id="dialogDetails"></dl>
+            <div class="physical-profile" id="dialogPhysical" hidden></div>
             <div class="card-actions">
                 <button id="dialogOpen">↗ 打开文件</button>
                 <button id="dialogCopy">⧉ 复制路径</button>
@@ -397,7 +417,10 @@
         };
         const textSearch = (item) => [
             item.name, item.path, item.source, item.group, item.category,
-            item.kind, item.extension
+            item.kind, item.extension,
+            item.physical_profile?.summary || "",
+            item.source_evidence?.summary || "",
+            item.math_model?.summary || ""
         ].join(" ").toLowerCase();
 
         function normalizeIndex(raw) {
@@ -420,7 +443,10 @@
                     extension: String(item.extension || "无扩展名"),
                     size,
                     modified: item.modified || "",
-                    thumbnail: item.thumbnail || ""
+                    thumbnail: item.thumbnail || "",
+                    physical_profile: asRecord(item.physical_profile),
+                    source_evidence: asRecord(item.source_evidence || asRecord(item.physical_profile).source_evidence),
+                    math_model: asRecord(item.math_model || asRecord(item.physical_profile).math_model)
                 };
             }).filter(item => item.path) : [];
 
@@ -509,6 +535,7 @@
 
         function cardHtml(item) {
             const preview = item.thumbnail || (item.kind === "图片/纹理" ? item.path : "");
+            const physicalLabel = item.physical_profile?.family?.label || item.math_model?.family_label || "";
             const previewHtml = preview
                 ? `<img loading="lazy" src="${assetUrl(preview)}" alt="${escapeHtml(item.name)}">`
                 : `<div class="preview-icon">${kindIcons[item.kind] || "•"}</div>`;
@@ -524,6 +551,7 @@
                             <span class="pill">${escapeHtml(item.source)}</span>
                             <span class="pill">${escapeHtml(item.category)}</span>
                             <span class="pill">${escapeHtml(item.extension)}</span>
+                            ${physicalLabel ? `<span class="pill">物理：${escapeHtml(physicalLabel)}</span>` : ""}
                             <span class="pill">${formatBytes(item.size)}</span>
                         </div>
                         <div class="path" title="${escapeHtml(item.path)}">${escapeHtml(item.path)}</div>
@@ -620,6 +648,30 @@
             $("#dialogDetails").innerHTML = details.map(([label, value]) =>
                 `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`
             ).join("");
+            const physicalProfile = asRecord(item.physical_profile);
+            const sourceEvidence = asRecord(item.source_evidence || physicalProfile.source_evidence);
+            const mathModel = asRecord(item.math_model || physicalProfile.math_model);
+            const sourceFacts = Array.isArray(sourceEvidence.facts) ? sourceEvidence.facts.slice(0, 5) : [];
+            const equations = Array.isArray(mathModel.equations) ? mathModel.equations.slice(0, 5) : [];
+            const sourceFamily = asRecord(sourceEvidence.family);
+            const sourceHash = asRecord(sourceEvidence.source_snapshot).sha1 || "";
+            const physicalMarkup = sourceEvidence.summary || mathModel.summary ? `
+                <div class="physical-card">
+                    <h3>源文件证据</h3>
+                    <div class="physical-summary">${escapeHtml(sourceEvidence.summary || "未提取源文件证据。")}</div>
+                    ${sourceFacts.length ? `<ul class="physical-list">${sourceFacts.map(fact => `<li>${escapeHtml(fact)}</li>`).join("")}</ul>` : ""}
+                    <div class="physical-meta">${escapeHtml(sourceEvidence.kind || "")}${sourceFamily.label ? ` · ${escapeHtml(sourceFamily.label)}` : ""}${sourceHash ? ` · SHA1 ${escapeHtml(sourceHash.slice(0, 12))}` : ""}</div>
+                </div>
+                <div class="physical-card">
+                    <h3>数学模型</h3>
+                    <div class="physical-summary">${escapeHtml(mathModel.summary || "未提取数学模型。")}</div>
+                    ${equations.length ? `<ul class="physical-list">${equations.map(eq => `<li>${escapeHtml(eq)}</li>`).join("")}</ul>` : ""}
+                    <div class="physical-meta">${escapeHtml(mathModel.family_label || "")}${mathModel.metric_label ? ` · ${escapeHtml(mathModel.metric_label)}` : ""}</div>
+                </div>
+            ` : "";
+            const physicalPanel = $("#dialogPhysical");
+            physicalPanel.innerHTML = physicalMarkup;
+            physicalPanel.hidden = !physicalMarkup;
             $("#detailDialog").showModal();
         }
 

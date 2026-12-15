@@ -11,6 +11,11 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+try:
+    from apps.openStoryboard.backend.core.asset_domain import build_file_physical_profile
+except Exception:  # pragma: no cover - optional namespace import
+    build_file_physical_profile = None
+
 
 ROOT = Path(__file__).resolve().parent
 ASSETS_ROOT = ROOT / os.environ.get("ASSET_ATLAS_ASSETS_DIR", "assets")
@@ -208,6 +213,7 @@ def build_index(
     by_group = Counter()
     by_kind = Counter()
     by_extension = Counter()
+    with_physical_profile = 0
 
     for index, path in enumerate(sorted(files, key=lambda item: relative_path(item).lower())):
         try:
@@ -234,6 +240,17 @@ def build_index(
                 stat.st_mtime, tz=timezone.utc
             ).isoformat(),
         }
+        if callable(build_file_physical_profile):
+            physical_profile = build_file_physical_profile(path, kind)
+            if physical_profile:
+                record["physical_profile"] = physical_profile
+                source_evidence = physical_profile.get("source_evidence") if isinstance(physical_profile, dict) else None
+                math_model = physical_profile.get("math_model") if isinstance(physical_profile, dict) else None
+                if source_evidence:
+                    record["source_evidence"] = source_evidence
+                if math_model:
+                    record["math_model"] = math_model
+                with_physical_profile += 1
         if role == "primary":
             thumbnail = find_thumbnail(path, thumbnail_map)
             if thumbnail:
@@ -254,6 +271,7 @@ def build_index(
             "files": len(records),
             "primary_assets": sum(item["role"] == "primary" for item in records),
             "with_thumbnails": sum("thumbnail" in item for item in records),
+            "with_physical_profile": with_physical_profile,
             "bytes": sum(item["size"] for item in records),
             "sources": dict(sorted(by_source.items())),
             "groups": dict(sorted(by_group.items())),
@@ -291,6 +309,6 @@ if __name__ == "__main__":
         print(f"Warning: no files found under {result['root']}", file=sys.stderr)
     print(
         "Indexed {files} files, {primary_assets} primary assets, "
-        "{with_thumbnails} thumbnails, {bytes} bytes".format(**summary)
+        "{with_thumbnails} thumbnails, {with_physical_profile} physical profiles, {bytes} bytes".format(**summary)
     )
     print("Kinds:", ", ".join(f"{key}={value}" for key, value in summary["kinds"].items()))
